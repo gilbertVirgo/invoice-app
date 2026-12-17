@@ -88,6 +88,8 @@
     <form id="login" hidden>
       <h1>Invoice</h1>
       <div class="group">
+        <!-- Gives password managers a username for this login, so they don't take one from the client form. -->
+        <input type="text" name="username" autocomplete="username" value="invoice-app" hidden aria-hidden="true" tabindex="-1" />
         <div class="row"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required /></div>
       </div>
       <div class="actions"><button class="btn btn-primary">Log in</button></div>
@@ -110,7 +112,7 @@
           <div class="row"><span class="label">Status</span><span id="pastStatus"></span></div>
         </div>
         <p class="soft status" id="pastNote"></p>
-        <div class="actions" id="pastActions"><button type="button" class="btn btn-primary" id="pastPrint">Save PDF</button></div>
+        <div class="actions" id="pastActions"><button type="button" class="btn btn-primary" id="pastPrint">Download PDF</button></div>
         <iframe id="pastPreview" title="Invoice"></iframe>
       </section>
 
@@ -161,8 +163,7 @@
             <h2 id="resultHead">Invoice</h2>
             <p id="status"></p>
             <div class="actions" id="pdfActions">
-              <button type="button" id="print" class="btn btn-primary">Save PDF</button>
-              <span class="soft">In the print dialog pick Save as PDF and turn off Headers and footers.</span>
+              <button type="button" id="print" class="btn btn-primary">Download PDF</button>
             </div>
             <iframe id="preview" title="Invoice"></iframe>
           </section>
@@ -455,10 +456,10 @@
         if (res.html) {
           const loaded = new Promise((r) => $("pastPreview").addEventListener("load", r, { once: true }));
           $("pastPreview").srcdoc = res.html;
-          await loaded; // so "…as a PDF" prints this invoice, not a blank frame
+          await loaded; // so "…as a PDF" waits for this invoice to show
         }
       }
-      $("pastPrint").addEventListener("click", () => printInvoice($("pastPreview")));
+      $("pastPrint").addEventListener("click", () => downloadPdf(pastOpen.invoice));
 
       function renderReview() {
         $("reviewName").textContent = $("recipientName").value || "None yet";
@@ -534,18 +535,27 @@
         $("confirm").close();
       }
 
-      function printInvoice(iframe = $("preview")) {
-        const frame = iframe.contentWindow;
-        document.title = frame.document.title; // browsers name the PDF after the title
-        frame.focus();
-        frame.print();
+      // The server makes the PDF; this saves it as invoice-<number>.pdf.
+      async function downloadPdf(invoice) {
+        toast("Making the PDF");
+        try {
+          const res = await fetch("/api/pdf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(invoice) });
+          if (res.status === 401) showLogin();
+          if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `Request failed (error ${res.status})`);
+          const url = URL.createObjectURL(await res.blob());
+          Object.assign(document.createElement("a"), { href: url, download: `invoice-${invoice.invoiceNumber}.pdf` }).click();
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+          toast(`Saved invoice-${invoice.invoiceNumber}.pdf`);
+        } catch (err) {
+          toast(err.message);
+        }
       }
 
       $("previewBtn").addEventListener("click", () => submitInvoice(false));
       $("createBtn").addEventListener("click", openConfirm);
       $("confirmYes").addEventListener("click", confirmYes);
       $("confirmNo").addEventListener("click", () => $("confirm").close());
-      $("print").addEventListener("click", () => printInvoice());
+      $("print").addEventListener("click", () => downloadPdf(justCreated.invoice));
 
       // ---- Voice: one assistant, reached by the Speak key, the hold shortcut and the typing field ----
       const show = (id, on) => ($(id).hidden = !on);
@@ -654,7 +664,7 @@
         for (const a of after) {
           if (a.type === "preview") submitInvoice(false);
           else if (a.type === "create_invoice") openConfirm();
-          else if (a.type === "save_pdf") step === "past" ? (pastOpen?.html ? printInvoice($("pastPreview")) : toast("This invoice can't be printed: the Sheet kept only its total.")) : created ? printInvoice() : toast("No invoice created yet. Say create invoice first.");
+          else if (a.type === "save_pdf") step === "past" ? (pastOpen?.html ? downloadPdf(pastOpen.invoice) : toast("This invoice can't be printed: the Sheet kept only its total.")) : created ? downloadPdf(justCreated.invoice) : toast("No invoice created yet. Say create invoice first.");
           else if (a.type === "show_invoices") await goTo("invoices");
           else if (a.type === "open_invoice") await goTo(`inv-${a.number}`);
           else if (a.type === "new_invoice") goTo("client");

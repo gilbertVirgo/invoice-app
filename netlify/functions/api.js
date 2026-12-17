@@ -1,6 +1,7 @@
 // All server endpoints for the web app. Every route except login checks the session cookie.
 const auth = require("../../lib/auth");
 const renderInvoice = require("../../lib/renderInvoice");
+const generatePDF = require("../../lib/generatePDF");
 const generateInvoiceNumber = require("../../lib/generateInvoiceNumber");
 const getDateDue = require("../../lib/getDateDue");
 const invoices = require("../../lib/invoices");
@@ -192,6 +193,32 @@ exports.handler = async (event) => {
     }
     const html = forPrint(await renderInvoice(invoiceData), invoiceData.invoiceNumber);
     return json(200, { invoiceNumber: invoiceData.invoiceNumber, html, invoice: record });
+  }
+
+  // A created invoice as a PDF file. The page sends the invoice it shows, since the
+  // store's reads can lag a just-created one by up to a minute.
+  if (route === "pdf" && method === "POST") {
+    let invoiceData;
+    try {
+      invoiceData = parseInvoice(body);
+    } catch (msg) {
+      return json(400, { error: String(msg) });
+    }
+    const number = String(body.invoiceNumber ?? "");
+    const dateDue = new Date(body.dateDue);
+    if (!/^[A-Z0-9]{1,20}$/.test(number) || isNaN(dateDue)) return json(400, { error: "Not a created invoice" });
+    try {
+      const pdf = await generatePDF({ ...invoiceData, invoiceNumber: number, dateDue });
+      return {
+        statusCode: 200,
+        headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="invoice-${number}.pdf"`, "Cache-Control": "no-store" },
+        body: pdf.toString("base64"),
+        isBase64Encoded: true,
+      };
+    } catch (err) {
+      console.error("pdf", err);
+      return json(502, { error: "Couldn't make the PDF. Try again." });
+    }
   }
 
   if (route === "assistant" && method === "POST") {

@@ -60,6 +60,7 @@ function fakeApi(state, method, route, body) {
     }
     return [200, { invoiceNumber: number, html, invoice: body.save ? { ...state.invoices[0], html: undefined, items: body.items } : null }];
   }
+  if (route === "pdf") return (state.calls[state.calls.length - 1] += ` ${body.invoiceNumber}`), [200, "%PDF-fake"];
   if (route === "logout") return (state.authed = false), [204, null];
   return [404, { error: "Not found" }];
 }
@@ -338,8 +339,7 @@ const journeys = {
 
   /** Voice reaches the list and past invoices from any page, and waits for one to load before printing. */
   async voiceHistory() {
-    const { page } = await open();
-    await page.evaluate(() => (window.__printed = []));
+    const { page, state } = await open();
     await say(page, "show my invoices");
     await page.waitForFunction(() => !document.querySelector("[data-page=invoices]").hidden && document.querySelectorAll("#invoiceList li").length === 2);
     await say(page, "open acme's last invoice");
@@ -347,18 +347,14 @@ const journeys = {
     // Editing by voice from here changes the draft and offers the way back.
     await say(page, "henry dev work");
     expect((await text(page, "#toastGo")).startsWith("Show"), "no Show link from a past invoice");
-    // Create, then "Henry's last invoice as a PDF" opens it and prints that one.
+    // Create, then "Henry's last invoice as a PDF" opens it and downloads that one.
     await page.click("#switchView");
     await say(page, "create the invoice");
     await say(page, "yes");
     await page.waitForFunction(() => /TEST1234 created/.test(document.getElementById("status").textContent));
-    await page.evaluate(() => {
-      const f = document.getElementById("pastPreview");
-      f.addEventListener("load", () => (f.contentWindow.print = () => window.__printed.push(f.contentDocument.title)));
-    });
     await say(page, "henry's last invoice as a pdf");
-    await page.waitForFunction(() => window.__printed.length === 1, { timeout: 3000 }).catch(() => {});
-    expect((await page.evaluate(() => window.__printed[0])) === "invoice-TEST1234", "printed: " + (await page.evaluate(() => window.__printed)));
+    await page.waitForFunction(() => document.getElementById("toastText").textContent === "Saved invoice-TEST1234.pdf", { timeout: 3000 }).catch(() => {});
+    expect(state.calls.includes("POST pdf TEST1234"), "downloaded: " + state.calls.filter((c) => c.includes("pdf")));
   },
 
   /** Wide screens: the speak panel floats bottom-right, starts minimised, and remembers being opened. */
