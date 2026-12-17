@@ -1,0 +1,17 @@
+[build]
+  publish = "public"
+
+[build.environment]
+  # The web app prints in the browser; don't download puppeteer's Chrome during Netlify builds.
+  PUPPETEER_SKIP_DOWNLOAD = "true"
+
+[functions]
+  # The invoice template is read from disk at runtime.
+  included_files = ["templates/**"]
+  # Keep lib/ and templates/ at their real relative paths (renderInvoice reads the template via __dirname).
+  node_bundler = "zisi"
+
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200

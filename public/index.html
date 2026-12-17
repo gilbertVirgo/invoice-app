@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Invoice</title>
+    <link rel="stylesheet" href="tokens.css" />
+    <style>
+      /* House style: ~/design-system/DESIGN.md. This app's choices: DESIGN.md. */
+      html { scroll-padding-bottom: 260px; } /* keep focused and scrolled-to controls clear of the dock */
+      body { margin: 0 auto; padding: var(--s16) var(--s16) 260px; max-width: 760px; }
+      h1 { font: 600 var(--t21)/1.2 Archivo, sans-serif; margin: 0; }
+      h2 { font: 600 var(--t17)/1.2 Archivo, sans-serif; margin: 0; padding: var(--s12) 0; }
+      p { margin: 0; }
+      button { cursor: pointer; }
+      .top { display: flex; justify-content: space-between; align-items: center; min-height: var(--target); flex-wrap: wrap; column-gap: var(--s16); }
+      .large { margin-top: var(--s16); }
+      .soft { color: var(--soft); font-size: var(--t15); }
+      .error { color: var(--error); }
+      .group { margin-top: var(--s24); }
+      .row { column-gap: var(--s12); padding: var(--s4) 0; }
+      .row > label, .row > .label { color: var(--soft); font-size: var(--t15); }
+      .item-head > .label { color: var(--ink); font-weight: 600; }
+      .item-head { grid-template-columns: 1fr auto; }
+      .item + .item { margin-top: var(--s16); }
+      input, select { font: inherit; min-height: var(--target); width: 100%; box-sizing: border-box; color: var(--ink); }
+      input, select { background: var(--grey); border: 0; border-radius: 0; padding: 0 var(--s12); }
+      select { appearance: none; -webkit-appearance: none; padding-right: 40px; background: var(--grey) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231B1A12' stroke-width='2'/%3E%3C/svg%3E") no-repeat right var(--s12) center; }
+      input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+      .act { display: inline-flex; align-items: center; min-height: var(--target); min-width: var(--target); }
+      .act.destroy { color: var(--error); }
+      .actions { display: flex; gap: var(--s12); flex-wrap: wrap; align-items: center; margin-top: var(--s24); }
+      .status { margin-top: var(--s12); }
+      #login .group, #login .row { border-top: 0; }
+      iframe { width: 100%; height: 900px; border: 0; margin-top: var(--s16); background: var(--paper); }
+      [hidden] { display: none !important; }
+      .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+      /* Pages: a step bar (each step tappable), one section per page. */
+      .steps { display: flex; gap: var(--s4); align-items: center; margin-top: var(--s8); font-size: var(--t15); }
+      .steps a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--soft); text-decoration: none; border-bottom: 2px solid transparent; }
+      .steps > span { margin: 0 var(--s4); }
+      .steps a[aria-current="step"] { color: var(--ink); font-weight: 600; }
+      .steps a[aria-current="step"] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+      .go { color: var(--ink); }
+      .top > span { display: flex; gap: var(--s16); }
+      /* Invoices: one line per invoice, number and date under the client, total on the right. */
+      .ledger { list-style: none; margin: var(--s16) 0 0; padding: 0; border-top: 2px solid var(--ink); }
+      .ledger a { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--s12); align-items: baseline; min-height: var(--target); padding: var(--s12) 0; color: var(--ink); text-decoration: none; }
+      .ledger .soft { grid-column: 1; font-size: var(--t13); }
+      .ledger .money { grid-row: 1; grid-column: 2; font-variant-numeric: tabular-nums; }
+      .go::after { content: " ›" / ""; text-decoration: none; display: inline-block; margin-left: var(--s4); }
+      .review-item { grid-template-columns: var(--label) 1fr auto; }
+      .review-item .soft { display: block; }
+
+      /* Speak key, its messages and the typing field, bottom-centre on every main screen. */
+      #dock { position: fixed; left: 0; right: 0; bottom: 0; background: var(--paper); border-top: 2px solid var(--ink); }
+      #dock > div { max-width: 760px; margin: 0 auto; padding: var(--s8) var(--s16) var(--s16); box-sizing: border-box; }
+      .note { display: flex; gap: var(--s12); align-items: center; justify-content: space-between; min-height: var(--target); font-size: var(--t15); }
+      .note p { padding: var(--s8) 0; }
+      .note > span { display: flex; gap: var(--s12); flex-shrink: 0; white-space: nowrap; }
+      #sayForm { margin-top: var(--s8); }
+      .speak { display: flex; align-items: center; justify-content: center; gap: var(--s8); width: 100%; min-height: 56px; margin-top: var(--s8); border: 0; background: var(--ink); color: var(--paper); font: 600 var(--t17) Archivo, sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+      .speak.live { background: var(--signal); color: var(--ink); }
+      .dock-head, #openDock { display: none; }
+
+      /* Wide screens: the dock floats bottom-right as a panel, minimised by default to the key and an open button. */
+      @media (min-width: 1024px) {
+        #dock { left: auto; right: 24px; bottom: 24px; width: 360px; box-sizing: border-box; border: 2px solid var(--ink); }
+        #dock > div { max-width: none; padding-top: 0; }
+        .dock-head { display: flex; justify-content: space-between; align-items: center; min-height: var(--target); margin: 0 calc(-1 * var(--s16)) var(--s8); padding: 0 var(--s16); border-bottom: 2px solid var(--ink); font-size: var(--t15); font-weight: 600; }
+        #dock.min { width: auto; border: 0; background: none; }
+        #dock.min > div { display: flex; padding: 0; }
+        #dock.min .dock-head, #dock.min .note, #dock.min #sayForm { display: none; }
+        #dock.min .speak { width: auto; margin: 0; padding: 0 var(--s24); }
+        #dock.min #openDock { display: grid; place-items: center; width: 56px; height: 56px; border: 2px solid var(--ink); border-left: 0; background: var(--paper); color: var(--ink); }
+        html:has(#dock.min) { scroll-padding-bottom: 104px; }
+        body:has(#dock.min) { padding-bottom: 104px; }
+      }
+
+      /* The confirm for what can't be undone: a sheet above the dock, so the Speak key stays reachable for "yes". */
+      #confirm { position: fixed; left: 0; right: 0; bottom: 200px; margin: 0 auto; width: min(728px, calc(100% - 32px)); border: 0; border-top: 2px solid var(--ink); padding: var(--s16); background: var(--paper); color: var(--ink); }
+      #confirm p + p { margin-top: var(--s8); }
+    </style>
+  </head>
+  <body>
+    <form id="login" hidden>
+      <h1>Invoice</h1>
+      <div class="group">
+        <div class="row"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required /></div>
+      </div>
+      <div class="actions"><button class="btn btn-primary">Log in</button></div>
+      <p class="error status" id="loginError" role="alert"></p>
+    </form>
+
+    <main id="app" hidden>
+      <header class="top"><h1 id="title" tabindex="-1">New invoice</h1><span><a class="act" id="switchView" href="#invoices">Invoices</a> <button type="button" class="act" id="logout">Log out</button></span></header>
+
+      <!-- Past invoices: the list (#invoices) and one invoice (#inv-NUMBER). Outside the new-invoice pages. -->
+      <section data-page="invoices" aria-labelledby="title" hidden>
+        <p class="soft status" id="listStatus">Loading</p>
+        <ol class="ledger" id="invoiceList"></ol>
+      </section>
+      <section data-page="past" aria-labelledby="title" hidden>
+        <p class="large" id="pastTotal"></p>
+        <div class="group">
+          <div class="row"><span class="label">Client</span><span id="pastClient"></span></div>
+          <div class="row"><span class="label">Created</span><span id="pastDate"></span></div>
+          <div class="row"><span class="label">Status</span><span id="pastStatus"></span></div>
+        </div>
+        <p class="soft status" id="pastNote"></p>
+        <div class="actions" id="pastActions"><button type="button" class="btn btn-primary" id="pastPrint">Save PDF</button></div>
+        <iframe id="pastPreview" title="Invoice"></iframe>
+      </section>
+
+      <div id="newInvoice">
+      <nav class="steps" aria-label="Steps">
+        <a href="#client" data-step="client">1 Client</a><span aria-hidden="true">›</span>
+        <a href="#items" data-step="items">2 Items</a><span aria-hidden="true">›</span>
+        <a href="#review" data-step="review">3 Review</a>
+      </nav>
+      <p class="large" id="total" aria-describedby="totalWords">£0.00</p>
+      <p class="soft" id="totalWords">Total, no items yet</p>
+
+      <form id="invoice" novalidate>
+        <section class="group" data-page="client" aria-labelledby="clientHead">
+          <h2 id="clientHead" tabindex="-1">Client</h2>
+          <div class="row"><label for="existing">Saved</label><select id="existing"><option value="">New client</option></select></div>
+          <div class="row"><label for="recipientName">Name</label><input id="recipientName" autocomplete="off" /></div>
+          <div class="row"><label for="recipientEmail">Email</label><input id="recipientEmail" type="email" autocomplete="off" /></div>
+          <div class="actions"><button type="button" class="btn btn-primary" data-next>Next: Items</button></div>
+        </section>
+
+        <section class="group" data-page="items" aria-labelledby="itemsHead" hidden>
+          <h2 id="itemsHead" tabindex="-1">Items</h2>
+          <div id="items"></div>
+          <div class="row"><span></span><span><button type="button" class="act" id="addItem">Add item</button></span></div>
+          <div class="actions"><button type="button" class="btn" data-back>Back</button><button type="button" class="btn btn-primary" data-next>Next: Review</button></div>
+        </section>
+
+        <section data-page="review" aria-labelledby="reviewHead" hidden>
+          <h2 id="reviewHead" class="visually-hidden" tabindex="-1">Review</h2>
+          <div class="group">
+            <div class="row item-head"><span class="label">Client</span><a class="act go" href="#edit-client">Edit</a></div>
+            <div class="row"><span class="label">Name</span><span id="reviewName"></span></div>
+            <div class="row"><span class="label">Email</span><span id="reviewEmail"></span></div>
+          </div>
+          <div class="group">
+            <div class="row item-head"><span class="label">Items</span><a class="act go" href="#edit-items">Edit</a></div>
+            <div id="reviewItems"></div>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn" data-back>Back</button>
+            <button type="button" class="btn" id="previewBtn">Preview</button>
+            <button type="button" class="btn btn-primary" id="createBtn">Create invoice</button>
+          </div>
+          <p class="error status" id="formError" role="alert"></p>
+
+          <section id="result" class="group" aria-labelledby="resultHead" hidden>
+            <h2 id="resultHead">Invoice</h2>
+            <p id="status"></p>
+            <div class="actions" id="pdfActions">
+              <button type="button" id="print" class="btn btn-primary">Save PDF</button>
+              <span class="soft">In the print dialog pick Save as PDF and turn off Headers and footers.</span>
+            </div>
+            <iframe id="preview" title="Invoice"></iframe>
+          </section>
+        </section>
+      </form>
+      </div>
+    </main>
+
+    <dialog id="confirm" aria-labelledby="confirmHead">
+      <h2 id="confirmHead">Create this invoice?</h2>
+      <p id="confirmText"></p>
+      <p class="soft">It gets a number and is kept in Invoices. This can't be undone.</p>
+      <div class="actions">
+        <button type="button" class="btn" id="confirmNo">Cancel</button>
+        <button type="button" class="btn btn-primary" id="confirmYes">Create invoice</button>
+      </div>
+      <p class="soft status">Or say yes.</p>
+    </dialog>
+
+    <div id="dock" hidden>
+      <div>
+        <div class="dock-head"><span>Speak or type</span><button type="button" class="act" id="minimise">Minimise</button></div>
+        <div class="note" id="live" hidden><p id="heard" aria-live="polite">Listening</p><button type="button" class="act" id="cancel">Cancel</button></div>
+        <div class="note" id="busy" aria-busy="true" hidden><p id="busyText"></p></div>
+        <div class="note" id="toast" role="status" hidden><p id="toastText"></p><span><a class="act go" id="toastGo" href="#client" hidden>Show</a> <button type="button" class="act" id="undo">Undo</button></span></div>
+        <div class="note" id="answer" role="status" hidden><p id="answerText"></p><button type="button" class="act" id="dismiss">Dismiss</button></div>
+        <div class="note" id="failed" role="alert" hidden><p id="failedText" class="error"></p><button type="button" class="act" id="retry">Retry</button></div>
+        <form id="sayForm"><input id="sayText" aria-label="Type instead" placeholder="Type instead, e.g. 3 hours of design for Henry" enterkeyhint="go" /></form>
+        <button type="button" class="speak ease" id="speak">
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+          <span id="speakText">Tap to speak</span>
+        </button>
+        <button type="button" id="openDock" aria-label="Open typing panel" aria-controls="dock">
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 15l6-6 6 6" /></svg>
+        </button>
+      </div>
+    </div>
+
+    <template id="itemTemplate">
+      <div class="item">
+        <div class="row item-head"><span class="label" data-name="n">Item 1</span><button type="button" class="act destroy" data-name="remove">Remove</button></div>
+        <div class="row"><label>Billing</label><select data-name="billingType"><option value="hours">Hours</option><option value="units">Units</option></select></div>
+        <div class="row"><label>Description</label><input data-name="description" autocomplete="off" /></div>
+        <div class="row"><label data-hours="Hours" data-units="Quantity">Hours</label><input data-name="quantity" type="number" min="0" step="any" inputmode="decimal" /></div>
+        <div class="row"><label data-hours="Rate (£)" data-units="Price (£)">Rate (£)</label><input data-name="unitPrice" type="number" min="0" step="0.01" inputmode="decimal" value="40" /></div>
+        <div class="row"><span class="label">Amount</span><span data-name="amount">£0.00</span></div>
+      </div>
+    </template>
+
+    <script src="assistant.js"></script>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const money = (n) => `£${(isFinite(n) ? n : 0).toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const HOURLY_RATE = "40";
+      const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
+      let clients = [];
+      let created = null; // the last created invoice's number
+
+      async function api(path, body) {
+        const res = await fetch(`/api/${path}`, {
+          method: body === undefined ? "GET" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        const data = res.status === 204 ? null : await res.json().catch(() => ({}));
+        if (res.status === 401 && path !== "login") showLogin();
+        if (!res.ok) throw new Error(data?.error || `Request failed (error ${res.status})`);
+        return data;
+      }
+
+      // ---- Log in, log out ----
+      function showLogin() {
+        $("app").hidden = true;
+        $("dock").hidden = true;
+        $("confirm").close();
+        $("login").hidden = false;
+        $("password").focus();
+      }
+
+      async function showApp() {
+        clients = await api("recipients");
+        $("login").hidden = true;
+        $("app").hidden = false;
+        $("dock").hidden = false;
+        const select = $("existing");
+        select.length = 1;
+        for (const c of clients) select.add(new Option(`${c.name} (${c.email})`, c.email));
+        loadInvoices(); // in the background: voice can then open past invoices from any page
+      }
+
+      $("login").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        $("loginError").textContent = "";
+        try {
+          await api("login", { password: $("password").value });
+          $("password").value = "";
+          await showApp();
+        } catch (err) {
+          $("loginError").textContent = err.message;
+        }
+      });
+
+      async function logOut() {
+        await api("logout", {});
+        showLogin();
+      }
+      $("logout").addEventListener("click", logOut);
+
+      // ---- The form. Each change is one function, used by the buttons and by voice alike. ----
+      function setClient(name, email) {
+        const match = clients.find((c) => c.name.toLowerCase() === name.toLowerCase() || (email && c.email.toLowerCase() === email.toLowerCase()));
+        $("existing").value = match ? match.email : "";
+        $("recipientName").value = match ? match.name : name;
+        $("recipientEmail").value = match ? match.email : email || "";
+        renderReview();
+        return `Client: ${$("recipientName").value}`;
+      }
+      $("existing").addEventListener("change", (e) => {
+        const c = clients.find((c) => c.email === e.target.value);
+        if (c) setClient(c.name, c.email);
+        else ($("recipientName").value = $("recipientEmail").value = ""), renderReview();
+      });
+
+      const items = () => [...$("items").children];
+      const field = (item, name) => item.querySelector(`[data-name=${name}]`);
+      let lastItem = null; // the item last added or touched: where vague voice changes go
+      let uid = 0;
+
+      function setBilling(item, type) {
+        field(item, "billingType").value = type;
+        item.querySelectorAll("label[data-hours]").forEach((l) => (l.textContent = l.dataset[type]));
+        const price = field(item, "unitPrice");
+        if (type === "hours" && !price.value) price.value = HOURLY_RATE;
+        if (type === "units" && price.value === HOURLY_RATE) price.value = "";
+      }
+
+      function addItem(values = {}, { focus = false } = {}) {
+        const item = $("itemTemplate").content.firstElementChild.cloneNode(true);
+        item.querySelectorAll(".row > label").forEach((label) => {
+          const id = `f${++uid}`;
+          label.htmlFor = id;
+          label.nextElementSibling.id = id;
+        });
+        field(item, "billingType").addEventListener("change", (e) => { setBilling(item, e.target.value); updateTotal(); });
+        field(item, "remove").addEventListener("click", () => removeItem(item));
+        item.addEventListener("focusin", () => (lastItem = item));
+        $("items").append(item);
+        fillItem(item, values);
+        lastItem = item;
+        if (focus) field(item, "description").focus();
+        return item;
+      }
+
+      function fillItem(item, v) {
+        if (v.billingType) setBilling(item, v.billingType);
+        if (v.description !== undefined) field(item, "description").value = v.description;
+        if (v.quantity !== undefined) field(item, "quantity").value = v.quantity;
+        if (v.unitPrice !== undefined) field(item, "unitPrice").value = v.unitPrice;
+        updateTotal();
+      }
+
+      function removeItem(item) {
+        const n = items().indexOf(item) + 1;
+        const what = field(item, "description").value || "no description";
+        item.remove();
+        if (lastItem === item) lastItem = null;
+        if (!items().length) addItem();
+        updateTotal();
+        return `Removed item ${n}: ${what}`;
+      }
+
+      function readItem(item) {
+        const v = (name) => field(item, name).value;
+        return { billingType: v("billingType"), description: v("description"), quantity: v("quantity"), unitPrice: v("unitPrice") };
+      }
+      const readItems = () => items().map(readItem);
+
+      function updateTotal() {
+        let total = 0;
+        items().forEach((item, i) => {
+          const it = readItem(item);
+          const amount = parseFloat(it.quantity) * parseFloat(it.unitPrice);
+          field(item, "n").textContent = `Item ${i + 1}`;
+          field(item, "amount").textContent = money(amount);
+          if (isFinite(amount)) total += amount;
+        });
+        const n = items().filter((item) => readItem(item).description.trim()).length;
+        $("total").textContent = money(total);
+        $("totalWords").textContent = n ? `Total of ${n} item${n === 1 ? "" : "s"}` : "Total, no items yet";
+        renderReview();
+      }
+
+      // ---- Pages: #client, #items, #review. #edit-client and #edit-items come from Review's Edit and return to it. ----
+      const STEPS = ["client", "items", "review"];
+      let step = "client";
+      let editing = false;
+
+      function route({ focus = true } = {}) {
+        const h = location.hash.slice(1);
+        editing = h.startsWith("edit-");
+        step = editing ? h.slice(5) : h;
+        const past = /^inv-([A-Z0-9]{1,20})$/.exec(h);
+        if (past) step = "past";
+        else if (step !== "invoices" && !STEPS.includes(step)) (step = "client"), (editing = false);
+        const drafting = STEPS.includes(step);
+        $("newInvoice").hidden = !drafting;
+        $("title").textContent = drafting ? "New invoice" : past ? `Invoice ${past[1]}` : "Invoices";
+        Object.assign($("switchView"), drafting ? { href: "#invoices", textContent: "Invoices" } : { href: "#client", textContent: "New invoice" });
+        document.querySelectorAll("[data-page]").forEach((p) => (p.hidden = p.dataset.page !== step));
+        if (!drafting) {
+          scrollTo(0, 0);
+          if (focus && !$("app").hidden) $("title").focus({ preventScroll: true });
+          return past ? openPast(past[1]) : loadInvoices();
+        }
+        document.querySelectorAll(".steps a").forEach((a) => (a.dataset.step === step ? a.setAttribute("aria-current", "step") : a.removeAttribute("aria-current")));
+        const page = document.querySelector(`[data-page=${step}]`);
+        page.querySelectorAll("[data-next]").forEach((b) => (b.textContent = editing ? "Back to review" : step === "client" ? "Next: Items" : "Next: Review"));
+        page.querySelectorAll("[data-back]").forEach((b) => (b.hidden = editing));
+        renderReview();
+        scrollTo(0, 0);
+        if (focus && !$("app").hidden) page.querySelector("h2").focus({ preventScroll: true });
+      }
+
+      // Go to a page now (so callers can scroll on it), adding a history entry so browser Back works.
+      // Returns a promise when the page loads data (Invoices, one invoice), so voice can wait before printing.
+      function goTo(s) {
+        if (location.hash !== `#${s}`) history.pushState(null, "", `#${s}`);
+        return route();
+      }
+      addEventListener("hashchange", () => route());
+      addEventListener("popstate", () => route());
+      document.querySelectorAll("[data-next]").forEach((b) => b.addEventListener("click", () => goTo(editing ? "review" : STEPS[STEPS.indexOf(step) + 1])));
+      document.querySelectorAll("[data-back]").forEach((b) => b.addEventListener("click", () => goTo(STEPS[STEPS.indexOf(step) - 1])));
+
+      // ---- Invoices: the list, and one past invoice to reprint ----
+      let invoiceList = []; // what the list last showed, for voice
+      let pastOpen = null; // the past invoice on screen: { invoice, html }
+      let justCreated = null; // { invoice, html } of the one created here: shown until the store's reads catch up (up to a minute)
+      const day = (iso) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "No date");
+
+      let listLoading = null;
+      const loadInvoices = () => (listLoading ??= fetchInvoices().finally(() => (listLoading = null))); // one request at a time
+      async function fetchInvoices() {
+        $("listStatus").hidden = false;
+        $("listStatus").textContent = "Loading";
+        try {
+          invoiceList = await api("invoices");
+        } catch (err) {
+          return void ($("listStatus").textContent = `Couldn't load invoices. ${err.message}`);
+        }
+        const mine = justCreated?.invoice;
+        if (mine && !invoiceList.some((i) => i.invoiceNumber === mine.invoiceNumber)) invoiceList.unshift(mine);
+        $("listStatus").textContent = invoiceList.length ? "" : "No invoices yet.";
+        $("listStatus").hidden = !!invoiceList.length;
+        $("invoiceList").replaceChildren(
+          ...invoiceList.map((inv) => {
+            const a = Object.assign(document.createElement("a"), { href: `#inv-${inv.invoiceNumber}` });
+            a.append(
+              Object.assign(document.createElement("span"), { textContent: inv.recipientName || "No client" }),
+              Object.assign(document.createElement("span"), { className: "money", textContent: money(inv.total) }),
+              Object.assign(document.createElement("span"), { className: "soft", textContent: `${inv.invoiceNumber}, ${day(inv.dateCreated)}` }),
+            );
+            const li = document.createElement("li");
+            li.append(a);
+            return li;
+          }),
+        );
+      }
+
+      async function openPast(number) {
+        pastOpen = null;
+        for (const id of ["pastTotal", "pastClient", "pastDate", "pastStatus"]) $(id).textContent = "";
+        $("pastNote").textContent = "Loading";
+        $("pastActions").hidden = $("pastPreview").hidden = true;
+        let res;
+        try {
+          res = await api(`invoices/${number}`);
+        } catch (err) {
+          if (justCreated?.invoice.invoiceNumber !== number) return void ($("pastNote").textContent = err.message);
+          res = justCreated;
+        }
+        const inv = res.invoice;
+        pastOpen = res;
+        $("pastTotal").textContent = money(inv.total);
+        $("pastClient").textContent = [inv.recipientName, inv.recipientEmail].filter(Boolean).join(", ");
+        $("pastDate").textContent = `${day(inv.dateCreated)}, due ${day(inv.dateDue)}`;
+        $("pastStatus").textContent = inv.status || "No status";
+        $("pastNote").textContent = res.html ? "" : "Copied from the Google Sheet, which kept only the total, so this one can't be printed again.";
+        $("pastActions").hidden = $("pastPreview").hidden = !res.html;
+        if (res.html) {
+          const loaded = new Promise((r) => $("pastPreview").addEventListener("load", r, { once: true }));
+          $("pastPreview").srcdoc = res.html;
+          await loaded; // so "…as a PDF" prints this invoice, not a blank frame
+        }
+      }
+      $("pastPrint").addEventListener("click", () => printInvoice($("pastPreview")));
+
+      function renderReview() {
+        $("reviewName").textContent = $("recipientName").value || "None yet";
+        $("reviewEmail").textContent = $("recipientEmail").value || "None yet";
+        const rows = readItems()
+          .map((it, i) => [it, i])
+          .filter(([it]) => it.description || it.quantity)
+          .map(([it, i]) => {
+            const row = Object.assign(document.createElement("div"), { className: "row review-item" });
+            const what = document.createElement("span");
+            const how = Object.assign(document.createElement("span"), { className: "soft" });
+            how.textContent = `${it.quantity || "?"} ${it.billingType === "hours" ? "hours at" : "at"} ${money(+it.unitPrice)}`;
+            what.append(it.description || "No description", how);
+            row.append(Object.assign(document.createElement("span"), { className: "label", textContent: `Item ${i + 1}` }), what, money(it.quantity * it.unitPrice));
+            return row;
+          });
+        $("reviewItems").replaceChildren(...(rows.length ? rows : [Object.assign(document.createElement("p"), { className: "soft status", textContent: "No items yet" })]));
+      }
+      $("recipientName").addEventListener("input", renderReview);
+      $("recipientEmail").addEventListener("input", renderReview);
+
+      $("addItem").addEventListener("click", () => addItem({}, { focus: true }));
+      $("items").addEventListener("input", updateTotal);
+
+      // ---- Preview, create (behind the confirm), Save PDF ----
+      const formData = () => ({ recipientName: $("recipientName").value, recipientEmail: $("recipientEmail").value, items: readItems() });
+
+      async function submitInvoice(save) {
+        const buttons = document.querySelectorAll("#invoice button, #confirm button");
+        buttons.forEach((b) => (b.disabled = true));
+        $("formError").textContent = "";
+        try {
+          const res = await api("invoice", { save, ...formData() });
+          showResult(res, save);
+          return true;
+        } catch (err) {
+          $("formError").textContent = err.message;
+          return false;
+        } finally {
+          buttons.forEach((b) => (b.disabled = false));
+        }
+      }
+
+      function showResult(res, saved) {
+        const status = $("status");
+        status.className = "";
+        status.replaceChildren();
+        if (!saved) {
+          status.textContent = "Preview only. Nothing is created until you confirm Create invoice.";
+        } else {
+          created = res.invoiceNumber;
+          justCreated = { invoice: res.invoice, html: res.html };
+          loadInvoices();
+          const a = Object.assign(document.createElement("a"), { href: `#inv-${res.invoiceNumber}`, textContent: "Invoices" });
+          status.append(`Invoice ${res.invoiceNumber} created and kept in `, a, ".");
+        }
+        $("pdfActions").hidden = !saved;
+        $("preview").srcdoc = res.html;
+        $("result").hidden = false;
+        if (step !== "review" || editing) goTo("review");
+        $("result").scrollIntoView({ behavior: reduceMotion.matches ? "auto" : "smooth" });
+      }
+
+      function openConfirm() {
+        const d = formData();
+        const n = d.items.length;
+        $("confirmText").textContent = `${d.recipientName || "No client name"}, ${d.recipientEmail || "no email"}. ${n} item${n === 1 ? "" : "s"}, ${$("total").textContent}.`;
+        if (!$("confirm").open) $("confirm").show();
+        $("confirmYes").focus();
+      }
+      async function confirmYes() {
+        await submitInvoice(true); // on failure the reason shows under the form
+        $("confirm").close();
+      }
+
+      function printInvoice(iframe = $("preview")) {
+        const frame = iframe.contentWindow;
+        document.title = frame.document.title; // browsers name the PDF after the title
+        frame.focus();
+        frame.print();
+      }
+
+      $("previewBtn").addEventListener("click", () => submitInvoice(false));
+      $("createBtn").addEventListener("click", openConfirm);
+      $("confirmYes").addEventListener("click", confirmYes);
+      $("confirmNo").addEventListener("click", () => $("confirm").close());
+      $("print").addEventListener("click", () => printInvoice());
+
+      // ---- Voice: one assistant, reached by the Speak key, the hold shortcut and the typing field ----
+      const show = (id, on) => ($(id).hidden = !on);
+
+      // Wide screens: the panel starts minimised; opening it is remembered. Notes that need you open it by themselves.
+      const setDock = (open, remember) => {
+        $("dock").classList.toggle("min", !open);
+        $("openDock").setAttribute("aria-expanded", String(open));
+        if (remember) open ? localStorage.setItem("speakPanel", "open") : localStorage.removeItem("speakPanel");
+      };
+      setDock(localStorage.getItem("speakPanel") === "open", false);
+      $("minimise").addEventListener("click", () => (setDock(false, true), $("speak").focus()));
+      $("openDock").addEventListener("click", () => (setDock(true, true), $("sayText").focus()));
+      const notify = (id) => (show(id, true), setDock(true, false));
+      let toastTimer = 0;
+
+      // One message for what changed, with Undo, and a link to the page it changed when that isn't the page you're on.
+      function toast(text, undo, page) {
+        clearTimeout(toastTimer);
+        $("toastText").textContent = text;
+        $("toastGo").hidden = !page;
+        if (page) Object.assign($("toastGo"), { href: `#${page}`, textContent: `Show ${page}` });
+        $("undo").hidden = !undo;
+        $("undo").onclick = () => { undo(); show("toast", false); };
+        $("toastGo").onclick = () => show("toast", false);
+        notify("toast");
+        toastTimer = setTimeout(() => show("toast", false), 6000);
+      }
+
+      function fail(text, words) {
+        $("failedText").textContent = text;
+        $("sayText").value = words; // never lose words: they stay, editable, with Retry
+        notify("failed");
+      }
+
+      const snapshot = () => ({ existing: $("existing").value, name: $("recipientName").value, email: $("recipientEmail").value, items: readItems() });
+      function restore(s) {
+        $("existing").value = s.existing;
+        $("recipientName").value = s.name;
+        $("recipientEmail").value = s.email;
+        $("items").replaceChildren();
+        s.items.forEach((v) => addItem(v));
+        lastItem = null;
+        updateTotal();
+      }
+
+      function context() {
+        return {
+          screen: step === "invoices" ? "invoices list" : step === "past" ? `invoice ${pastOpen?.invoice.invoiceNumber ?? ""}` : "new invoice",
+          client: { name: $("recipientName").value, email: $("recipientEmail").value },
+          clients,
+          items: readItems().map((it, i) => ({ item: i + 1, billing: it.billingType, description: it.description, quantity: it.quantity, price: it.unitPrice })),
+          last_item: lastItem && lastItem.isConnected ? items().indexOf(lastItem) + 1 : items().length,
+          total: $("total").textContent,
+          created_invoice: created,
+          confirm_open: $("confirm").open,
+          invoices: invoiceList.slice(0, 50).map((i) => ({ number: i.invoiceNumber, client: i.recipientName, date: i.dateCreated?.slice(0, 10), total: i.total, status: i.status })),
+        };
+      }
+
+      const target = (n) => (n ? items()[n - 1] : lastItem && lastItem.isConnected ? lastItem : items().at(-1));
+      const describeItem = (it) =>
+        `${it.description || "item"}, ${it.quantity || "?"} ${it.billingType === "hours" ? `hours at ${money(+it.unitPrice)}` : `at ${money(+it.unitPrice)}`}`;
+
+      // Run checked actions through the same functions the buttons use. Edits happen first; one message lists them with Undo.
+      function run(actions) {
+        const before = snapshot();
+        const changed = [];
+        const after = [];
+        const touched = new Set(); // pages the edits landed on
+        for (const a of actions) {
+          if (a.type === "set_client") touched.add("client");
+          if (/_item$/.test(a.type)) touched.add("items");
+          if (a.type === "set_client") changed.push(setClient(a.name, a.email));
+          else if (a.type === "add_item") {
+            const v = { billingType: a.billing, description: a.description, quantity: a.quantity, unitPrice: a.price ?? (a.billing === "hours" ? HOURLY_RATE : undefined) };
+            const blank = items().length === 1 && !Object.values(readItem(items()[0])).some((x) => x && x !== "hours" && x !== HOURLY_RATE);
+            const item = blank ? items()[0] : addItem();
+            if (blank) lastItem = item;
+            fillItem(item, v);
+            changed.push(`Added item ${items().indexOf(item) + 1}: ${describeItem(readItem(item))}`);
+          } else if (a.type === "update_item") {
+            const item = target(a.item);
+            if (!item) continue;
+            const was = readItem(item);
+            fillItem(item, { billingType: a.billing, description: a.description, quantity: a.quantity, unitPrice: a.price });
+            const now = readItem(item);
+            const hours = now.billingType === "hours";
+            const names = { billingType: "billing", description: "description", quantity: hours ? "hours" : "quantity", unitPrice: hours ? "rate" : "price" };
+            const diffs = Object.keys(names).filter((k) => was[k] !== now[k]).map((k) => `${names[k]} ${was[k] || "empty"} → ${now[k] || "empty"}`);
+            const n = items().indexOf(item) + 1;
+            if (!was.description && !was.quantity) changed.push(`Added item ${n}: ${describeItem(now)}`); // filled a blank item
+            else if (diffs.length) changed.push(`Item ${n}: ${diffs.join(", ")}`);
+            lastItem = item;
+          } else if (a.type === "remove_item") {
+            const item = target(a.item);
+            if (item) changed.push(removeItem(item));
+          } else if (a.type === "answer") {
+            $("answerText").textContent = a.text;
+            notify("answer");
+          } else after.push(a);
+        }
+        const away = step === "review" ? null : [...touched].find((p) => p !== step); // Review shows both
+        if (changed.length) toast(changed.join(". "), () => restore(before), away);
+        (async () => {
+        for (const a of after) {
+          if (a.type === "preview") submitInvoice(false);
+          else if (a.type === "create_invoice") openConfirm();
+          else if (a.type === "save_pdf") step === "past" ? (pastOpen?.html ? printInvoice($("pastPreview")) : toast("This invoice can't be printed: the Sheet kept only its total.")) : created ? printInvoice() : toast("No invoice created yet. Say create invoice first.");
+          else if (a.type === "show_invoices") await goTo("invoices");
+          else if (a.type === "open_invoice") await goTo(`inv-${a.number}`);
+          else if (a.type === "new_invoice") goTo("client");
+          else if (a.type === "log_out") logOut();
+        }
+        })();
+        if (changed.length || after.length || actions.some((a) => a.type === "answer")) navigator.vibrate?.(20);
+        return changed.length + after.length > 0 || actions.length > 0;
+      }
+
+      const YES = /^\s*(yes|yeah|yep|yup|ok(ay)?|sure|confirm|create( it| the invoice)?|do it|go( ahead)?)\b/i;
+      const NO = /^\s*(no|nope|cancel|stop|don'?t|wait)\b/i;
+
+      async function handleWords(words) {
+        words = words.trim();
+        if (!words) return;
+        show("failed", false);
+        show("answer", false);
+        // The confirm is open: a plain yes or no answers it, with no round trip.
+        if ($("confirm").open && YES.test(words)) return confirmYes();
+        if ($("confirm").open && NO.test(words)) return $("confirm").close();
+        $("busyText").textContent = `Working on: ${words}`;
+        show("busy", true);
+        try {
+          const res = await api("assistant", { text: words, context: context() });
+          const actions = Assistant.cleanActions(res.actions); // checked again here before anything runs
+          if (!run(actions)) fail(`Didn't find anything to do in that. Change the words and retry, or use the form.`, words);
+          else $("sayText").value = "";
+        } catch (err) {
+          fail(navigator.onLine ? err.message : "No signal. Your words are kept here; retry when you're back online.", words);
+        } finally {
+          show("busy", false);
+        }
+      }
+
+      $("sayForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        handleWords($("sayText").value);
+      });
+      $("retry").addEventListener("click", () => handleWords($("sayText").value));
+      $("dismiss").addEventListener("click", () => show("answer", false));
+
+      // ---- Speech: tap listens until you pause, hold listens until you let go ----
+      const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const PAUSE_MS = 3500, FIRST_WORD_MS = 6000, HOLD_MS = 350;
+      const s = { rec: null, base: "", cur: "", ending: false, held: false, dropped: false, timer: 0 };
+      const heard = () => [s.base, s.cur].filter(Boolean).join(" ").trim();
+
+      function setListening(on) {
+        $("speak").classList.toggle("live", on);
+        $("speakText").textContent = !on ? "Tap to speak" : s.held ? "Listening, let go to stop" : "Listening, tap to stop";
+        show("live", on);
+        if (on) $("heard").textContent = s.held ? "Listening, let go when you're done" : "Listening";
+      }
+
+      function arm(ms = heard() ? PAUSE_MS : FIRST_WORD_MS) {
+        clearTimeout(s.timer);
+        if (!s.held) s.timer = setTimeout(stopListening, ms);
+      }
+
+      function finish() {
+        clearTimeout(s.timer);
+        s.rec = null;
+        s.held = false;
+        setListening(false);
+        const words = heard();
+        if (words && !s.dropped) handleWords(words);
+      }
+
+      function open() {
+        const r = new Rec();
+        s.rec = r;
+        r.lang = "en-GB";
+        r.interimResults = true;
+        r.continuous = true;
+        s.cur = "";
+        r.onresult = (e) => {
+          if (s.rec !== r) return;
+          s.cur = Array.from(e.results, (res) => res[0].transcript.trim()).join(" ");
+          $("heard").textContent = heard();
+          arm();
+        };
+        r.onerror = (e) => {
+          if (s.rec !== r || e.error === "no-speech") return;
+          s.ending = true;
+          if (e.error === "not-allowed" || e.error === "service-not-allowed") fail("The mic is blocked. Allow it in the browser's site settings, or type instead.", heard());
+        };
+        r.onend = () => {
+          if (s.rec !== r) return;
+          s.base = heard();
+          s.cur = "";
+          if (!s.ending && open()) return; // the browser ended the session on its own: carry on
+          finish();
+        };
+        try { r.start(); return true; } catch { s.rec = null; return false; }
+      }
+
+      function startListening(held) {
+        if (s.rec) return;
+        if (!Rec) return fail("Speech isn't available in this browser. Type instead.", "");
+        Object.assign(s, { base: "", cur: "", ending: false, dropped: false, held });
+        show("failed", false);
+        if (!open()) return fail("Couldn't start the mic. Try again or type instead.", "");
+        setListening(true);
+        arm();
+      }
+
+      function stopListening() {
+        s.ending = true;
+        clearTimeout(s.timer);
+        if (s.rec) s.rec.stop();
+        else setListening(false);
+      }
+
+      function cancelListening() {
+        s.dropped = true;
+        s.held = false;
+        stopListening();
+      }
+
+      $("speak").addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        if (s.rec) return stopListening(); // tap while listening = done
+        const t0 = Date.now();
+        startListening(true);
+        const end = (ev) => {
+          if (ev.pointerId !== e.pointerId) return;
+          removeEventListener("pointerup", end);
+          removeEventListener("pointercancel", end);
+          if (!s.rec) return;
+          s.held = false;
+          if (ev.type === "pointerup" && Date.now() - t0 >= HOLD_MS) stopListening(); // let go of a hold: done
+          else { setListening(true); arm(); } // a tap: listen until a pause
+        };
+        addEventListener("pointerup", end);
+        addEventListener("pointercancel", end);
+      });
+      $("speak").addEventListener("click", (e) => {
+        if (e.detail !== 0) return; // pointer taps are handled above; this is Enter or Space on the focused key
+        s.rec ? stopListening() : startListening(false);
+      });
+      $("cancel").addEventListener("click", cancelListening);
+
+      // Hold Option+Space (Alt+Space) to talk; let go when done.
+      addEventListener("keydown", (e) => {
+        if ($("dock").hidden) return;
+        if (e.code === "Space" && e.altKey) {
+          e.preventDefault();
+          if (!e.repeat && !s.rec) startListening(true);
+        } else if (e.key === "Escape") {
+          if (s.rec) cancelListening();
+          else if ($("confirm").open) $("confirm").close();
+        }
+      });
+      addEventListener("keyup", (e) => {
+        if (s.rec && s.held && (e.code === "Space" || e.key === "Alt")) {
+          s.held = false;
+          stopListening();
+        }
+      });
+
+      addItem();
+      showApp().then(() => route({ focus: false })).catch(showLogin);
+    </script>
+  </body>
+</html>

@@ -1,28 +1,24 @@
 {
-  "name": "invoice-cli",
+  "name": "invoice-app",
   "version": "1.0.0",
-  "description": "A CLI tool to generate invoices as PDFs",
-  "main": "index.js",
-  "bin": {
-    "invoice": "index.js"
-  },
+  "description": "A web app for writing invoices by voice or touch, hosted on Netlify",
   "scripts": {
-    "start": "node index.js"
+    "test": "node --test lib/auth.test.js lib/assistant.test.js lib/invoices.test.js"
   },
   "keywords": [
     "invoice",
-    "cli",
-    "pdf"
+    "pdf",
+    "netlify",
+    "voice"
   ],
   "author": "Gilbert Virgo",
   "license": "ISC",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "@netlify/blobs": "^11.1.13",
     "dotenv": "^16.6.1",
     "ejs": "^3.1.10",
     "googleapis": "^121.0.0",
-    "inquirer": "^8.2.5",
-    "ora": "^5.4.1",
-    "puppeteer": "^24.35.0",
-    "uuid": "^9.0.0"
+    "puppeteer": "^24.35.0"
   }
 }

@@ -1,0 +1,35 @@
+/* House style tokens. Source: ~/design-system/DESIGN.md. Copy into the app; don't edit here-only values. Light only. */
+@font-face { font-family: Archivo; src: url(fonts/Archivo-Regular.ttf); font-weight: 400; font-display: swap; }
+@font-face { font-family: Archivo; src: url(fonts/Archivo-SemiBold.ttf); font-weight: 600; font-display: swap; }
+@font-face { font-family: Archivo; src: url(fonts/Archivo-Bold.ttf); font-weight: 700; font-display: swap; }
+@font-face { font-family: Archivo Dial; src: url(fonts/Archivo-Dial.ttf); font-weight: 700; font-display: swap; }
+
+:root {
+  color-scheme: light;
+  --ink: #1B1A12;
+  --paper: #FFFFFF;
+  --signal: #F5CB00; /* the live thing only */
+  --grey: #E7E5DA;
+  --soft: #5A5843;   /* never on signal */
+  --error: #B3261E;
+
+  --t13: .8125rem; --t15: .9375rem; --t17: 1.0625rem; --t21: 1.3125rem; --t26: 1.625rem;
+  --s4: 4px; --s8: 8px; --s12: 12px; --s16: 16px; --s24: 24px;
+  --label: 92px;
+  --target: 44px;
+  --ease: cubic-bezier(.2, .7, .3, 1);
+  --dur: 120ms;
+}
+
+html { background: var(--paper); color: var(--ink); font: 400 var(--t17)/1.35 Archivo, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+* { border-radius: 0; box-shadow: none; }
+.large { font: 700 clamp(48px, 18vw, 160px)/1 "Archivo Dial", Archivo, sans-serif; }
+.group { border-top: 2px solid var(--ink); }
+.row { min-height: var(--target); display: grid; grid-template-columns: var(--label) 1fr; align-items: center; }
+@media (max-width: 359px) { .row { grid-template-columns: 1fr; } }
+.btn { min-height: var(--target); padding: 0 var(--s16); border: 2px solid var(--ink); background: var(--paper); color: var(--ink); font: 600 var(--t17) Archivo, sans-serif; }
+.btn-primary { background: var(--ink); color: var(--paper); }
+.act { text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; color: inherit; font: inherit; padding: 0; }
+.live { background: var(--signal); color: var(--ink); }
+:disabled { opacity: .4; }
+@media (prefers-reduced-motion: no-preference) { .ease { transition: all var(--dur) var(--ease); } }

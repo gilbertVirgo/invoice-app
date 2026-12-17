@@ -2,3 +2,5 @@ node_modules/
 *.pdf
 .DS_Store
 .env
+.netlify/
+e2e/shots/
